@@ -59,7 +59,8 @@ env:
 jobs:
   core:
     name: ${{inputs.WRT_SOURCE}}
-    runs-on: ubuntu-latest
+    # ImmortalWrt's init_build_environment.sh currently requires Ubuntu 20.04.
+    runs-on: ubuntu-20.04
     steps:
       - name: Initialization Environment
         env:
