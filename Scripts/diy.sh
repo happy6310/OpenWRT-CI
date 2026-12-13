@@ -96,6 +96,7 @@ UPDATE_PACKAGE "luci-app-tailscale" "asvow/luci-app-tailscale" "main"
 # 2. 追加 .config 配置项
 # =======================================================
 
+# Shared packages used by both router targets.
 provided_config_lines=(
     "CONFIG_PACKAGE_luci-app-webadmin=y"
     "CONFIG_PACKAGE_luci-app-filemanager=y"
@@ -110,7 +111,8 @@ provided_config_lines=(
     "CONFIG_PACKAGE_luci-app-tailscale=y"
 )
 
-# 为 ax6600 追加配置
+# Device-specific additions. AX6600 is Qualcomm IPQ6018, so keep MTK-only
+# radio initialization out of its image and enable the NSS SQM integration.
 [[ $WRT_CONFIG == *"ax6600"* ]] && provided_config_lines+=(
     "CONFIG_PACKAGE_luci-app-sqm=y"
     "CONFIG_PACKAGE_luci-i18n-sqm-zh-cn=y"
@@ -125,6 +127,23 @@ provided_config_lines=(
 
 for line in "${provided_config_lines[@]}"; do
     echo "$line" >> .config
+done
+
+# Keep the optional L2TP daemon explicit. The LuCI app's dependency metadata
+# supplies its IPsec implementation; xl2tpd is only needed when L2TP is used.
+# xl2tpd declares ppp-mod-pppol2tp as a dependency in the OpenWrt package
+# definition, so selecting xl2tpd is sufficient; avoid forcing an unknown
+# virtual/config symbol for the pppol2tp kernel module.
+if find package/feeds/ package/ -type f -path '*/xl2tpd/Makefile' -print -quit | grep -q .; then
+    echo "CONFIG_PACKAGE_xl2tpd=y" >> .config
+fi
+
+# Fail early if the essential LuCI packages were not fetched from their feeds.
+for package in luci-app-ipsec-server luci-app-openclash; do
+    if ! find package/feeds/ package/ -type f -path "*/${package}/Makefile" -print -quit | grep -q .; then
+        echo "ERROR: required package ${package} was not found"
+        exit 1
+    fi
 done
 
 # =======================================================
@@ -312,55 +331,31 @@ patch_openwrt_go || echo "⚠ Go 补丁跳过，不影响编译"
 # 7. 创建初始化脚本 (首次启动执行)
 # =======================================================
 
-mkdir -p package/base-files/files/etc/uci-defaults/
-cat <<'INIT_EOF' > package/base-files/files/etc/uci-defaults/99-init-config
+if [[ "$WRT_CONFIG" == "redmi-router-ax6000" ]]; then
+    mkdir -p package/base-files/files/etc/uci-defaults/
+    cat <<'INIT_EOF' > package/base-files/files/etc/uci-defaults/99-redmi-ax6000-wifi
 #!/bin/sh
 
-# ===== WiFi 优化 =====
-# 2.4G (radio0)
-uci set wireless.radio0.country='US'
-uci set wireless.radio0.channel='11'
-uci set wireless.radio0.htmode='HE40'
-uci set wireless.radio0.mu_beamformer='1'
-uci set wireless.radio0.doth='0'
+# MT7986 / Redmi AX6000 radio defaults. These are deliberately generated
+# only for this MediaTek target and preserve the user's ability to change them.
+uci -q set wireless.radio0.country='US'
+uci -q set wireless.radio0.channel='11'
+uci -q set wireless.radio0.htmode='HE40'
+uci -q set wireless.radio0.mu_beamformer='1'
+uci -q set wireless.radio0.doth='0'
+uci -q set wireless.radio1.country='US'
+uci -q set wireless.radio1.channel='149'
+uci -q set wireless.radio1.htmode='HE160'
+uci -q set wireless.radio1.mu_beamformer='1'
+uci -q set wireless.radio1.vht_mu_mimo='1'
+uci -q set wireless.radio1.he_mu_edca='1'
+uci -q set wireless.radio1.doth='0'
 uci commit wireless
-
-# 5G (radio1)
-uci set wireless.radio1.country='US'
-uci set wireless.radio1.channel='149'
-uci set wireless.radio1.htmode='HE160'
-uci set wireless.radio1.mu_beamformer='1'
-uci set wireless.radio1.vht_mu_mimo='1'
-uci set wireless.radio1.he_mu_edca='1'
-uci set wireless.radio1.doth='0'
-uci commit wireless
-
-# ===== opkg 软件源配置 =====
-[ -f /etc/opkg.conf ] && sed -i '/^\s*option check_signature/ s/^/#/' /etc/opkg.conf
-
-cat <<'OPKG_EOF' >> /etc/opkg/customfeeds.conf
-src/gz openwrt_base https://mirrors.vsean.net/openwrt/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/base/
-src/gz openwrt_luci https://mirrors.vsean.net/openwrt/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/luci/
-src/gz openwrt_packages https://mirrors.vsean.net/openwrt/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/packages
-src/gz openwrt_routing https://mirrors.vsean.net/openwrt/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/routing
-src/gz openwrt_telephony https://mirrors.vsean.net/openwrt/releases/24.10-SNAPSHOT/packages/aarch64_cortex-a53/telephony
-OPKG_EOF
-
-[ -f /etc/opkg/distfeeds.conf ] && sed -i 's/^/#/' /etc/opkg/distfeeds.conf
-
-# ===== IPSec 服务器初始化 =====
-# 启用 IPSec 服务，不预设密码，由用户首次在 LuCI 界面设置
-uci set luci-app-ipsec-server.ipsec.enabled='1'
-uci commit luci-app-ipsec-server
-
-# ===== 应用设置 =====
-wifi
-/etc/init.d/luci-app-ipsec-server restart
 
 exit 0
 INIT_EOF
-
-chmod +x package/base-files/files/etc/uci-defaults/99-init-config
+    chmod +x package/base-files/files/etc/uci-defaults/99-redmi-ax6000-wifi
+fi
 
 # =======================================================
 # 8. 切换回工作目录

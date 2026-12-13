@@ -34,7 +34,9 @@ jobs:
       matrix:
         CONFIG: [jdcloud_ax6600]
         SOURCE: [VIKINGYFY/immortalwrt]
-        BRANCH: [main]
+        # AX6600 uses Qualcomm IPQ6010/NSS; keep this aligned with the
+        # working Redmi build's NSS-capable ImmortalWrt branch.
+        BRANCH: [owrt]
 
     #调用公用编译核心WRT-CORE.yml
     uses: ./.github/workflows/WRT-CORE.yml
