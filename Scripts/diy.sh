@@ -249,34 +249,10 @@ if grep -q "luci-app-dockerman" .config 2>/dev/null; then
     ./scripts/feeds install ttyd
     ./scripts/feeds install luci-lib-docker
 
-    # 修复 Docker 引擎版本
-    DOCKER_VER="29.2.1"
-    DOCKER_COMMIT="730e6f2"
-
-    dockerd_makefile=$(find package/ feeds/ -name Makefile | xargs grep -l "PKG_NAME:=dockerd" | head -n 1)
-    docker_makefile=$(find package/ feeds/ -name Makefile | xargs grep -l "PKG_NAME:=docker" | head -n 1)
-
-    if [ -f "$dockerd_makefile" ]; then
-        echo "修复 dockerd Makefile..."
-        sed -i "s/^PKG_VERSION:=.*/PKG_VERSION:=$DOCKER_VER/" "$dockerd_makefile"
-        sed -i "s/PKG_GIT_SHORT_COMMIT:=.*/PKG_GIT_SHORT_COMMIT:=$DOCKER_COMMIT/g" "$dockerd_makefile"
-        sed -i 's/^PKG_HASH:=.*/PKG_HASH:=skip/' "$dockerd_makefile"
-        sed -i "s/^PKG_SOURCE_VERSION:=.*/PKG_SOURCE_VERSION:=docker-$DOCKER_VER/" "$dockerd_makefile"
-        sed -i "s/^PKG_SOURCE:=.*/PKG_SOURCE:=moby-docker-$DOCKER_VER.tar.gz/" "$dockerd_makefile"
-        sed -i '/define Build\/Prepare/,/endef/c\define Build\/Prepare\n\t$(Build\/Prepare\/Default)\nendef' "$dockerd_makefile"
-        sed -i 's/^\t$(call EnsureVendored/#\t$(call EnsureVendored/g' "$dockerd_makefile"
-    fi
-
-    if [ -f "$docker_makefile" ]; then
-        echo "修复 docker CLI Makefile..."
-        sed -i "s/^PKG_VERSION:=.*/PKG_VERSION:=$DOCKER_VER/" "$docker_makefile"
-        sed -i "s/PKG_GIT_SHORT_COMMIT:=.*/PKG_GIT_SHORT_COMMIT:=$DOCKER_COMMIT/g" "$docker_makefile"
-        sed -i 's/^PKG_HASH:=.*/PKG_HASH:=skip/' "$docker_makefile"
-        sed -i "s/^PKG_SOURCE_VERSION:=.*/PKG_SOURCE_VERSION:=docker-$DOCKER_VER/" "$docker_makefile"
-        sed -i "s/^PKG_SOURCE:=.*/PKG_SOURCE:=moby-docker-$DOCKER_VER.tar.gz/" "$docker_makefile"
-        sed -i '/define Build\/Prepare/,/endef/c\define Build\/Prepare\n\t$(Build\/Prepare\/Default)\nendef' "$docker_makefile"
-    fi
-    echo "✓ Docker 编译修复完成"
+    # Keep dockerd and docker CLI at the versions and source refs provided by
+    # ImmortalWrt's packages feed. Manual overrides here can point at a tag
+    # that does not exist and produce a source tree without hack/make.sh.
+    echo "使用 ImmortalWrt packages feed 提供的 Docker 版本和源码"
 else
     echo "Docker 未启用，跳过修复"
 fi
