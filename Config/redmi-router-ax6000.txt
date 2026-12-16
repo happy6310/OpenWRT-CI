@@ -57,6 +57,11 @@ CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_xiaomi_redmi-router-ax6000-ubootmod
 
 # AX6000 独有的工具
 
+# 定时任务运行环境；签到和 DDNS 脚本及其凭据单独部署
+CONFIG_PACKAGE_bash=y
+CONFIG_PACKAGE_python3=y
+CONFIG_PACKAGE_python3-requests=y
+
 
 CONFIG_PACKAGE_bridger=y
 CONFIG_PACKAGE_fitblk=y
