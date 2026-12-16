@@ -150,6 +150,14 @@ done
 # 3. 源码补丁和修复
 # =======================================================
 
+# The owrt branch lists nf_conntrack_bridge.ko in both kmod-nft-bridge
+# (include/netfilter.mk) and kmod-nf-conntrack-bridge (modules/netfilter.mk).
+# firewall4 needs the latter while NSS Wi-Fi needs kmod-nft-bridge. Keep both
+# packages and let the dedicated conntrack package own the module.
+if grep -q 'nf_add,NFT_BRIDGE,CONFIG_NF_CONNTRACK_BRIDGE' include/netfilter.mk; then
+    sed -i '/nf_add,NFT_BRIDGE,CONFIG_NF_CONNTRACK_BRIDGE/d' include/netfilter.mk
+fi
+
 # 网络接口获取函数修复
 find ./ -name "getifaddr.c" -exec sed -i 's/return 1;/return 0;/g' {} \;
 
