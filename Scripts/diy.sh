@@ -200,6 +200,11 @@ fi
 if [ -f ./package/luci-app-ipsec-server/root/etc/init.d/luci-app-ipsec-server ]; then
     cp -rf ${GITHUB_WORKSPACE}/Scripts/99_fix_ipsec_server.sh ./package/luci-app-ipsec-server/root/etc/init.d/luci-app-ipsec-server
     chmod +x ./package/luci-app-ipsec-server/root/etc/init.d/luci-app-ipsec-server
+    # LuCI Save & Apply must reload the non-procd service when its UCI file changes.
+    mkdir -p ./package/luci-app-ipsec-server/root/usr/share/ucitrack
+    cat > ./package/luci-app-ipsec-server/root/usr/share/ucitrack/luci-app-ipsec-server.json <<'EOF'
+{"config":"luci-app-ipsec-server","init":"luci-app-ipsec-server"}
+EOF
     echo "ipsec-server.init replaced."
 fi
 

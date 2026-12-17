@@ -54,12 +54,10 @@ fw4_rule() {
 		# - IPSec NAT规则（MASQUERADE）
 		uci set firewall.ipsec_vpn_nat="nat"
 		uci set firewall.ipsec_vpn_nat.name="${ipt_flag}-NAT"
-		uci set firewall.ipsec_vpn_nat.src="ipsecserver"
-		#uci set firewall.ipsec_vpn_nat.src_ip="${vt_clientip}"
+		uci set firewall.ipsec_vpn_nat.src="wan"
+		uci set firewall.ipsec_vpn_nat.src_ip="${vt_clientip}"
 		uci set firewall.ipsec_vpn_nat.target="MASQUERADE"
-		uci set firewall.ipsec_vpn_nat.srcnat="1"
 		uci set firewall.ipsec_vpn_nat.family="ipv4"
-		uci set firewall.ipsec_vpn_nat.dest='wan'
 
 		# - IPSec转发规则
 		uci set firewall.ipsec_vpn_forward="rule"
@@ -81,12 +79,11 @@ fw4_rule() {
 			uci set firewall.l2tp_vpn_input.family="ipv4"
 
 			# - L2TP NAT规则
-			uci set firewall.l2tp_vpn_nat="redirect"
+			uci set firewall.l2tp_vpn_nat="nat"
 			uci set firewall.l2tp_vpn_nat.name="${ipt_flag}-L2TP-NAT"
-			uci set firewall.l2tp_vpn_nat.src="ipsecserver"
+			uci set firewall.l2tp_vpn_nat.src="wan"
 			uci set firewall.l2tp_vpn_nat.src_ip="${l2tp_localip%.*}.0/24"
 			uci set firewall.l2tp_vpn_nat.target="MASQUERADE"
-			uci set firewall.l2tp_vpn_nat.srcnat="1"
 			uci set firewall.l2tp_vpn_nat.family="ipv4"
 
 			# - L2TP转发规则
@@ -99,8 +96,8 @@ fw4_rule() {
 		}
 
 		# 保存并应用规则
-		uci commit firewall
-		fw4 reload 2>/dev/null
+		uci commit firewall || return 1
+		fw4 reload || return 1
 		echo "[INFO] FW4规则添加完成"
 	else
 		echo "[INFO] 删除FW4 IPSec/L2TP规则..."
@@ -112,8 +109,8 @@ fw4_rule() {
 		uci -q delete firewall.l2tp_vpn_input
 		uci -q delete firewall.l2tp_vpn_nat
 		uci -q delete firewall.l2tp_vpn_forward
-		uci commit firewall
-		fw4 reload 2>/dev/null
+		uci commit firewall || return 1
+		fw4 reload || return 1
 		echo "[INFO] FW4规则删除完成"
 	fi
 }
@@ -131,10 +128,17 @@ get_enabled_anonymous_secs() {
 # ===== 修复start函数（保留核心功能，替换ipt_rule为fw4_rule）=====
 start() {
 	local vt_enabled=$(uci -q get ${CONFIG}.@service[0].enabled)
-	[ "$vt_enabled" = 0 ] && return 1
+	[ "$vt_enabled" = 1 ] || return 0
 
 	local vt_gateway="${vt_clientip%.*}.1"
 	local vt_secret=$(uci -q get ${CONFIG}.@service[0].secret)
+	if [ -z "$vt_clientip" ] || [ -z "$vt_secret" ]; then
+		logger -t ipsec-server "Cannot start: client IP range or PSK is empty"
+		return 1
+	fi
+	if [ -z "$(uci -q get network.ipsec_server)" ] || [ -z "$(uci -q get firewall.ipsecserver)" ]; then
+		gen_iface_and_firewall || return 1
+	fi
 
 	local l2tp_enabled=$(uci -q get ${CONFIG}.@service[0].l2tp_enable)
 	[ "${l2tp_enabled}" = 1 ] && {
@@ -289,13 +293,26 @@ start() {
 	unset user
 
 	# 替换ipt_rule为fw4_rule
-	fw4_rule add
+	fw4_rule add || {
+		logger -t ipsec-server "Cannot start: firewall4 rejected IPsec rules"
+		return 1
+	}
 
-	# 修复IPSec启动命令（用ipsec start加载完整配置）
+	# Let strongSwan manage starter/charon and report startup failures.
 	ipsec stop >/dev/null 2>&1
-	sleep 1
-	/usr/lib/ipsec/starter --daemon charon --nofork > /dev/null 2>&1 &
-	sleep 2
+	if ! ipsec start >/tmp/ipsec-server-start.log 2>&1; then
+		logger -t ipsec-server "strongSwan failed to start; see /tmp/ipsec-server-start.log"
+		return 1
+	fi
+	local attempts=0
+	while ! pidof charon >/dev/null 2>&1; do
+		attempts=$((attempts + 1))
+		if [ "$attempts" -ge 5 ]; then
+			logger -t ipsec-server "charon did not start; see /tmp/ipsec-server-start.log"
+			return 1
+		fi
+		sleep 1
+	done
 
 	# 配置ipsec_server接口
 	uci -q batch <<-EOF >/dev/null
@@ -322,7 +339,6 @@ stop() {
 
 	# 停止IPSec进程
 	ipsec stop >/dev/null 2>&1
-	pkill -9 charon >/dev/null 2>&1
 
 	# 替换ipt_rule为fw4_rule
 	fw4_rule del
@@ -363,6 +379,4 @@ gen_iface_and_firewall() {
 }
 
 # ===== 初始化检查（保留原有逻辑）=====
-if [ -z "$(uci -q get network.ipsec_server)" ] || [ -z "$(uci -q get firewall.ipsecserver)" ]; then
-	gen_iface_and_firewall
-fi
+# Network and firewall setup runs only when the service is enabled.
