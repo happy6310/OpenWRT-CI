@@ -208,6 +208,13 @@ EOF
     echo "ipsec-server.init replaced."
 fi
 
+# The upstream page checks `pgrep ipsec`, which also matches a swanctl-owned
+# charon path (/usr/lib/ipsec/charon) even when this server is disabled.
+IPSEC_CONTROLLER=./package/luci-app-ipsec-server/luasrc/controller/ipsec-server.lua
+if [ -f "$IPSEC_CONTROLLER" ]; then
+    python3 "${GITHUB_WORKSPACE}/Scripts/fix_ipsec_status.py" "$IPSEC_CONTROLLER"
+fi
+
 # =======================================================
 # 4. 自动下载 Clash 内核
 # =======================================================

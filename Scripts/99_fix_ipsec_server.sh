@@ -129,6 +129,12 @@ get_enabled_anonymous_secs() {
 start() {
 	local vt_enabled=$(uci -q get ${CONFIG}.@service[0].enabled)
 	[ "$vt_enabled" = 1 ] || return 0
+	# The LuCI package can pull in swanctl without the legacy ipsec/starter
+	# command used by this script. Fail before creating firewall rules.
+	if ! command -v ipsec >/dev/null 2>&1; then
+		logger -t ipsec-server "Cannot start: legacy ipsec command is missing (swanctl alone is incompatible)"
+		return 1
+	fi
 
 	local vt_gateway="${vt_clientip%.*}.1"
 	local vt_secret=$(uci -q get ${CONFIG}.@service[0].secret)
