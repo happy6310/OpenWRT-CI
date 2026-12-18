@@ -52,6 +52,8 @@ OpenWRT-CI 是一个用于云编译 OpenWRT 固件的 CI 项目，特别针对 J
 
 从红米 AX6000 切换到雅典娜主路由时，请按[迁移操作文档](docs/ax6000-to-ax6600-main-router.md)执行。
 
+雅典娜 eMMC 末尾空闲空间的使用方法见[存储分区操作文档](docs/ax6600-emmc-storage.md)。
+
 ### JD 雅典娜路由器
 
 - 配置文件：`Config/jdcloud_ax6600.txt`
