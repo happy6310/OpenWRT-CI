@@ -198,7 +198,11 @@ fi
 
 # IPSec 服务器 init 脚本替换
 if [ -f ./package/luci-app-ipsec-server/root/etc/init.d/luci-app-ipsec-server ]; then
-    cp -rf ${GITHUB_WORKSPACE}/Scripts/99_fix_ipsec_server.sh ./package/luci-app-ipsec-server/root/etc/init.d/luci-app-ipsec-server
+    if [[ $WRT_CONFIG == *"ax6600"* ]]; then
+        cp "${GITHUB_WORKSPACE}/Scripts/99_ipsec_swanctl.sh" ./package/luci-app-ipsec-server/root/etc/init.d/luci-app-ipsec-server
+    else
+        cp "${GITHUB_WORKSPACE}/Scripts/99_fix_ipsec_server.sh" ./package/luci-app-ipsec-server/root/etc/init.d/luci-app-ipsec-server
+    fi
     chmod +x ./package/luci-app-ipsec-server/root/etc/init.d/luci-app-ipsec-server
     # LuCI Save & Apply must reload the non-procd service when its UCI file changes.
     mkdir -p ./package/luci-app-ipsec-server/root/usr/share/ucitrack
@@ -212,7 +216,11 @@ fi
 # charon path (/usr/lib/ipsec/charon) even when this server is disabled.
 IPSEC_CONTROLLER=./package/luci-app-ipsec-server/luasrc/controller/ipsec-server.lua
 if [ -f "$IPSEC_CONTROLLER" ]; then
-    python3 "${GITHUB_WORKSPACE}/Scripts/fix_ipsec_status.py" "$IPSEC_CONTROLLER"
+    if [[ $WRT_CONFIG == *"ax6600"* ]]; then
+        python3 "${GITHUB_WORKSPACE}/Scripts/fix_ipsec_status.py" "$IPSEC_CONTROLLER" --swanctl
+    else
+        python3 "${GITHUB_WORKSPACE}/Scripts/fix_ipsec_status.py" "$IPSEC_CONTROLLER"
+    fi
 fi
 
 # =======================================================
