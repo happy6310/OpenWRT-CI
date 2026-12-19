@@ -3,6 +3,10 @@ name: OWRT-JDCLOUD-AX6600高通版
 
 #CI计划
 on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/OWRT-JDCLOUD-AX6600.yml
   #自动编译：当Auto-Clean运行完成后
   workflow_run:
     workflows: ["Auto-Clean"]
