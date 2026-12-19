@@ -92,6 +92,12 @@ UPDATE_PACKAGE "luci-app-wolplus" "VIKINGYFY/packages" "main"
 # Tailscale 组网
 UPDATE_PACKAGE "luci-app-tailscale" "asvow/luci-app-tailscale" "main"
 
+# AX6600: Nginx site, certificate and log management in LuCI.
+# Pin to a release tag so an upstream change cannot silently alter the build.
+if [[ $WRT_CONFIG == *"ax6600"* ]]; then
+    UPDATE_PACKAGE "luci-app-nginx-manager" "hello-yunshu/luci-app-nginx-manager" "v1.8.14-3"
+fi
+
 # =======================================================
 # 2. 追加 .config 配置项
 # =======================================================
@@ -114,6 +120,8 @@ provided_config_lines=(
 # Device-specific additions. AX6600 is Qualcomm IPQ6018, so keep MTK-only
 # radio initialization out of its image and enable the NSS SQM integration.
 [[ $WRT_CONFIG == *"ax6600"* ]] && provided_config_lines+=(
+    "CONFIG_PACKAGE_nginx-ssl=y"
+    "CONFIG_PACKAGE_luci-app-nginx-manager=y"
     "CONFIG_PACKAGE_luci-app-sqm=y"
     "CONFIG_PACKAGE_luci-i18n-sqm-zh-cn=y"
     "CONFIG_PACKAGE_sqm-scripts-nss=y"
@@ -139,7 +147,9 @@ if find package/feeds/ package/ -type f -path '*/xl2tpd/Makefile' -print -quit |
 fi
 
 # Fail early if the essential LuCI packages were not fetched from their feeds.
-for package in luci-app-ipsec-server luci-app-openclash; do
+required_packages=(luci-app-ipsec-server luci-app-openclash)
+[[ $WRT_CONFIG == *"ax6600"* ]] && required_packages+=(luci-app-nginx-manager)
+for package in "${required_packages[@]}"; do
     if ! find package/feeds/ package/ -type f -path "*/${package}/Makefile" -print -quit | grep -q .; then
         echo "ERROR: required package ${package} was not found"
         exit 1
@@ -156,6 +166,11 @@ done
 # packages and let the dedicated conntrack package own the module.
 if grep -q 'nf_add,NFT_BRIDGE,CONFIG_NF_CONNTRACK_BRIDGE' include/netfilter.mk; then
     sed -i '/nf_add,NFT_BRIDGE,CONFIG_NF_CONNTRACK_BRIDGE/d' include/netfilter.mk
+fi
+
+# Keep LuCI on uhttpd port 80. Nginx's default LAN site otherwise takes 80/443.
+if [[ $WRT_CONFIG == *"ax6600"* ]]; then
+    install -Dm755 "${GITHUB_WORKSPACE}/Scripts/99_nginx_site_ports.sh" "package/base-files/files/etc/uci-defaults/99_nginx_site_ports"
 fi
 
 # 网络接口获取函数修复
