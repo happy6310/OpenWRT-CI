@@ -67,6 +67,9 @@ CONFIG_PACKAGE_luci-app-netspeedtest=y
 # Check 2.5G WAN link negotiation and interface statistics.
 CONFIG_PACKAGE_ethtool=y
 
+# Resolve mDNS names for the optional DHCP device-name discovery script.
+CONFIG_PACKAGE_avahi-utils=y
+
 # Runtime for the existing DDNS and check-in scheduled scripts.
 # Keep the private scripts and credentials out of the firmware repository.
 CONFIG_PACKAGE_python3=y

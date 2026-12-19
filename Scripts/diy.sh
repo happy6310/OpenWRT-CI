@@ -170,6 +170,11 @@ install -Dm755 "${GITHUB_WORKSPACE}/Scripts/99_set_argon_primary" "package/base-
 # dropbear 配置修复
 install -Dm755 "${GITHUB_WORKSPACE}/Scripts/99_dropbear_setup.sh" "package/base-files/files/etc/uci-defaults/99_dropbear_setup"
 
+# AX6600: optional mDNS-to-DHCP name discovery tool (preview by default).
+if [[ $WRT_CONFIG == *"ax6600"* ]]; then
+    install -Dm755 "${GITHUB_WORKSPACE}/Scripts/discover_dhcp_names.py" "package/base-files/files/usr/bin/discover-dhcp-names"
+fi
+
 # 强制解锁无线限值 (国家码/DFS/功率)
 sed -i 's/REGDOMAIN_GLOBAL/REGDOMAIN_US/g' package/kernel/mac80211/files/lib/wifi/mac80211.sh
 

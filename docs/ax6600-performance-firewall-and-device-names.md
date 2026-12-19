@@ -94,6 +94,29 @@ ubus call network.interface dump | grep -E '"interface"|"ipv6-prefix"|"mask"' | 
 
 静态租约能给设备稳定的地址和可解析的名字；LuCI 的“在线设备”列表是否显示中文备注，取决于那个页面是否读取备注字段，不能保证。需要中文可视化时保留独立设备台账，或再挑选确实支持备注显示的设备管理插件。
 
+### 已测试的自动名称发现脚本
+
+[发现脚本](../Scripts/discover_dhcp_names.py)读取当前 DHCP 租约，只处理主机名为 `*` 的设备：用 mDNS 反查在线 IP，接受唯一、合法的 ASCII 名称，再按 MAC 添加**只有名称、没有固定 IP**的 UCI `host` 条目。默认只预览；加 `--apply` 才写入 DHCP 配置并重新加载 dnsmasq。查不到、名字重复、已配置的 MAC 都会跳过；它不会凭 MAC 厂商或通用的 `iPhone` 猜设备身份。mDNS 反查的原理见 [Avahi 工具说明](https://man.archlinux.org/man/extra/avahi/avahi-resolve.1.en)。
+
+2026-12-19 在仍负责拨号的红米 AX6000 上做了真实测试：在线的一条 `*` 租约查到唯一 mDNS 名称；离线的另一条被跳过。对在线设备执行 `--apply` 后，UCI 中只有 `mac`、`name`，没有 `ip`；原 IP 保持不变，LuCI 的 `getDHCPLeases` 已显示新名称，`名称.lan` 能解析到原 IP。该名称映射**留在红米当前配置中**。本测试没有更改雅典娜网络设置。
+
+雅典娜当前固件已有 Python、Avahi 守护进程，**缺 `avahi-resolve-address` 工具**。仓库现已为下一版 AX6600 固件选入 `avahi-utils`，并把脚本安装为 `/usr/bin/discover-dhcp-names`；在当前已刷固件上手动使用前，需先安装匹配软件源的 `avahi-utils` 并复制脚本。切换主路由后，在雅典娜上先执行：
+
+```sh
+discover-dhcp-names                    # 只预览所有缺名且在线的设备
+discover-dhcp-names --ip 192.168.10.X  # 只预览指定设备
+discover-dhcp-names --ip 192.168.10.X --apply
+uci show dhcp | grep -A2 '=host'
+```
+
+核对 LuCI 租约名称与 `nslookup 名称.lan 192.168.10.1` 后，才考虑定时自动执行；示例计划任务每 6 小时扫描一次：
+
+```cron
+0 */6 * * * /usr/bin/discover-dhcp-names --apply >>/tmp/discover-dhcp-names.log 2>&1
+```
+
+手机使用轮换的私有 Wi-Fi MAC 时，旧 MAC 映射会过时；家庭 SSID 建议改成“固定”私有地址。离线设备、禁用 mDNS 的设备、跨网段不可达的设备仍不能自动得到真实名称，需要等设备上线或人工命名。脚本生成的 UCI 记录可能包含个人设备名，**不要把 `/etc/config/dhcp` 原样提交到公开仓库**。
+
 ## 5. 验收与回退
 
 | 阶段 | 应达到的结果 | 失败时 |
