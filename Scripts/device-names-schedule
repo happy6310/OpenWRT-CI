@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+
+crontab=/etc/crontabs/root
+marker='# device-names-auto'
+line='15 */6 * * * /usr/bin/discover-dhcp-names --timeout 2 --apply >/tmp/device-names-auto.log 2>&1 # device-names-auto'
+tmp="${crontab}.device-names.$$"
+trap 'rm -f "$tmp"' EXIT HUP INT TERM
+touch "$crontab"
+grep -vF "$marker" "$crontab" > "$tmp" || true
+case "${1:-}" in
+    enable) printf '%s\n' "$line" >> "$tmp"; message='定时扫描已开启：每 6 小时执行一次。' ;;
+    disable) message='定时扫描已关闭。' ;;
+    *) echo '用法: device-names-schedule enable|disable' >&2; exit 2 ;;
+esac
+cat "$tmp" > "$crontab"
+/etc/init.d/cron restart
+echo "$message"

@@ -1,0 +1,12 @@
+{
+  "admin/network/device_names": {
+    "title": "设备名称发现",
+    "order": 95,
+    "action": {
+      "type": "call",
+      "module": "luci.dispatcher",
+      "function": "invoke_cbi_action",
+      "parameters": ["device_names", {}]
+    }
+  }
+}

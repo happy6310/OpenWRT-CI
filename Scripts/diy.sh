@@ -170,9 +170,13 @@ install -Dm755 "${GITHUB_WORKSPACE}/Scripts/99_set_argon_primary" "package/base-
 # dropbear 配置修复
 install -Dm755 "${GITHUB_WORKSPACE}/Scripts/99_dropbear_setup.sh" "package/base-files/files/etc/uci-defaults/99_dropbear_setup"
 
-# AX6600: optional mDNS-to-DHCP name discovery tool (preview by default).
-if [[ $WRT_CONFIG == *"ax6600"* ]]; then
+# Shared AX6000/AX6600 mDNS-to-DHCP name discovery and LuCI page.
+if [[ $WRT_CONFIG == *"ax6600"* || $WRT_CONFIG == *"ax6000"* ]]; then
     install -Dm755 "${GITHUB_WORKSPACE}/Scripts/discover_dhcp_names.py" "package/base-files/files/usr/bin/discover-dhcp-names"
+    install -Dm755 "${GITHUB_WORKSPACE}/Scripts/device-names-schedule" "package/base-files/files/usr/bin/device-names-schedule"
+    install -Dm644 "${GITHUB_WORKSPACE}/Scripts/device_names_controller.lua" "package/base-files/files/usr/lib/lua/luci/controller/device_names.lua"
+    install -Dm644 "${GITHUB_WORKSPACE}/Scripts/device_names_cbi.lua" "package/base-files/files/usr/lib/lua/luci/model/cbi/device_names.lua"
+    install -Dm644 "${GITHUB_WORKSPACE}/Scripts/device_names_menu.json" "package/base-files/files/usr/share/luci/menu.d/luci-app-device-names.json"
 fi
 
 # 强制解锁无线限值 (国家码/DFS/功率)
