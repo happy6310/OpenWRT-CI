@@ -1,6 +1,6 @@
 # 雅典娜 AX6600：性能、分区防火墙与设备名称配置
 
-本指南接续 [AX6000 迁移指南](ax6000-to-ax6600-main-router.md)。先核对现状，再在雅典娜接管拨号后逐项配置。**2026-12-19 的检查为只读；本文没有替你修改网络或防火墙。**管理地址目前是 `192.168.10.1`，WAN 接在红米 AX6000 的 LAN 上。
+本指南接续 [AX6000 迁移指南](ax6000-to-ax6600-main-router.md)。先核对现状，再在雅典娜接管拨号后逐项配置。**本节表格是 2026-12-19 的历史快照，不代表当前固件。**关于最新的 IPsec、ipsec0、防火墙、DNS、DHCP 实测差异和具体操作，请先看 [2026-12-20 双路由对照迁移指南](ax6000-to-ax6600-ipsec-firewall-dns-dhcp.md)。
 
 ## 1. 实测现状与固件区别
 
@@ -74,9 +74,9 @@ ubus call network.interface dump | grep -E '"interface"|"ipv6-prefix"|"mask"' | 
 
 当前雅典娜 `lan` 区域对路由器本机为 `ACCEPT`；`ttyd` 绑定 `0.0.0.0`，且固件脚本把它设为**免密 root 登录**。因此**绝不能把 IoT/访客继续放在 `lan` 区域**。后续固件应移除免密 ttyd，并为路由器管理设置独立强密码。当前 Samba 匿名可读写共享 `AthenaStorage` 只绑定 `lan`；区域规则中不要让 IoT、访客直接访问它。
 
-### 现有 IPsec 防火墙待收敛
+### IPsec 防火墙：旧快照，按最新对照指南操作
 
-当前 `ipsecserver` 区域是 `input/forward/output=ACCEPT`，并有到整个 `lan` 与 `wan` 的转发；这比“VPN 只访问家中指定资源”的目标宽。固件中的新 `swanctl` 脚本已修复**界面启停**，但尚未验证 VPN 客户端认证、拨入后路由与防火墙。现有两条 `Allow-IPSec-ESP/ISAKMP` 规则的目标是 `lan`，不能当作已验证的路由器本机 IPsec 放行规则。
+旧版检查时 `ipsecserver` 区域是 `input/forward/output=ACCEPT`，并有到整个 `lan` 与 `wan` 的转发。**2026-12-20 新固件实测 AX6600 曾缺 LuCI 网络接口 `ipsec_server` 和该区域；当天已将现有 `ipsec0` TUN 绑定为 `192.168.100.1/24`，新建受限区域和 DNS 规则。**WAN 入站与 VPN 到 LAN/WAN 的权限尚待切主路由时配置，具体见[最新对照指南](ax6000-to-ax6600-ipsec-firewall-dns-dhcp.md)。固件中的新 `swanctl` 脚本已修复**界面启停**，但尚未验证 VPN 客户端认证、拨入后路由与防火墙。
 
 切主路由、实际配置 VPN 用户之前，再按手机蜂窝网络测试结果建立 WAN 到**路由器本机**的 UDP 500/4500（需要时 ESP）规则，并把 VPN 来源访问限制到所需主网 IP/端口。不要在当前双层 NAT 下直接把这些端口从红米暴露出去。IPsec NAT 穿越时会使用 UDP 4500，见 [strongSwan 配置文档](https://docs.strongswan.org/docs/latest/swanctl/swanctlConf.html)。
 
