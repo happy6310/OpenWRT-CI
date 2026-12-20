@@ -2,11 +2,11 @@
 
 本指南将红米 AX6000 上的拨号、OpenClash、IPsec、DDNS 和计划任务迁到京东云雅典娜 AX6600（RE-CS-02）。目标是先让雅典娜独立上网，再逐项启用服务；迁移期间不改红米配置，以便随时接回。
 
-**执行顺序：**备份红米和雅典娜 → 核对雅典娜 SSH 密钥 → 私下迁移 OpenClash/IPsec/脚本 → 光猫网线改接雅典娜并设置 PPPoE → 逐项测试 → 确认稳定后关闭红米。第 6 节才会造成短暂断网。
+**本页是总流程，配合两份步骤文档一起用：**[IPsec、DNS、DHCP 逐条命令](ax6600-ipsec-postflash-commands.md)和[OpenClash 按当前界面配置](ax6600-openclash-main-router.md)。顺序为：备份 → 核对新固件与 IPsec 预置配置 → 迁移服务私有参数 → 暂停 OpenClash → 切换 PPPoE 并测试基础网络 → 启用 IPsec WAN 规则 → 迁移 DNS/DHCP → 手机测试 IPsec → 恢复 OpenClash → 最后处理红米 AP。第 6 节才会造成短暂断网。
 
 ## 1. 当前状态与目标
 
-2026-12-18 只读核对到的状态：
+下表的红米状态以 2026-12-18 为基线；2026-12-20 已复核部分 DHCP、DNS 与 IPsec 项目。雅典娜当前运行状态详见[实测对照](ax6000-to-ax6600-ipsec-firewall-dns-dhcp.md)：
 
 | 项目 | 当前情况 |
 | --- | --- |
@@ -14,7 +14,7 @@
 | 红米上的服务 | OpenClash 和 IPsec 已启用；有 1 条端口转发、5 行计划任务 |
 | 红米上的脚本 | `/root/smzdm_checkin.py`、`/root/update_ddns.sh` |
 | 红米的 OpenClash 数据 | `/etc/openclash` 约 22 MB |
-| 红米的 DHCP 静态租约 | 0 条；仍需留意设备自身是否设置了固定 IP |
+| 红米的 DHCP 静态条目 | 2026-12-20 实测 2 条名称/MAC 条目，均未指定固定 IP；另有 3 条 DNS 记录 |
 | 雅典娜 | WAN 接红米 LAN；LAN `192.168.10.1`；电脑已连接雅典娜无线 |
 
 目标拓扑：
@@ -114,15 +114,14 @@ free -m
 
 ### 5.2 OpenClash
 
-1. 先备份雅典娜现有 `/etc/config/openclash`。从临时目录取出红米的同名文件和 `/etc/openclash/config/` 中实际使用的配置；检查 `custom/`、`proxy_provider/`、`rule_provider/` 是否有自定义文件，再按需迁移。
-2. 不复制红米的 `/etc/openclash/core/`、日志和缓存；雅典娜使用自己固件里的核心。迁移后在 LuCI 核对配置文件路径、订阅、DNS、访问控制和规则，尤其检查写死的 `192.168.31.0/24` 地址与旧接口名。
-3. 先保持雅典娜 OpenClash **关闭**。正式拨号成功后再启用，并先测试直连，再测试代理。
+1. **当前雅典娜已经有 `home.yaml`、Meta 核心，OpenClash 也已启用。**先按[当前页面逐项配置文档](ax6600-openclash-main-router.md)备份并修正本机代理、旧 `192.168.31.x` 规则和节点 DNS。不要再把红米的整份 `/etc/config/openclash` 直接覆盖到雅典娜。
+2. 仅当新刷固件中确实缺少原订阅/自定义文件时，再从私密备份选择性恢复 `config/`、`custom/`、`proxy_provider/`、`rule_provider/`。不复制红米的 `/etc/openclash/core/`、日志和缓存；雅典娜使用自己固件里的核心。
+3. **改光猫网线前，在雅典娜 OpenClash 首页先关闭“启用”。**确认普通 DNS 仍可用；切换 PPPoE 成功且第 7 节的基础网络验收通过后再重新启用。
 
-在雅典娜 SSH 中可按下列方式复制常用数据；复制前确认目标固件的 OpenClash 版本可以读取旧配置：
+下面是**新刷空配置、确实需要恢复红米 OpenClash 数据时才使用**的命令；复制前确认目标固件的 OpenClash 版本可以读取旧配置。已经配置好 `home.yaml` 的当前雅典娜跳过整段：
 
 ```sh
 cp -a /etc/config/openclash /etc/config/openclash.before-migration
-cp -a /tmp/ax6000-import/etc/config/openclash /etc/config/openclash
 for name in config custom proxy_provider rule_provider; do
     source_dir="/tmp/ax6000-import/etc/openclash/$name"
     if [ -d "$source_dir" ]; then
@@ -134,27 +133,19 @@ uci set openclash.config.enable='0'
 uci commit openclash
 ```
 
+导入文件后在 LuCI 逐项核对订阅地址、配置文件选择和覆写开关；不要直接覆盖 AX6600 的 `/etc/config/openclash`。当前雅典娜已配置 `home.yaml`，因此此段命令不需要执行。
+
 OpenClash 配置文件中可能包含订阅地址和节点，不要把文件内容贴进公开 Issue 或仓库。
 
 ### 5.3 IPsec 与端口转发
 
-**拿到新版 AX6600 固件后，按 [逐条命令操作文档](ax6600-ipsec-postflash-commands.md)执行；两台设备的当前差异见 [实测对照](ax6000-to-ax6600-ipsec-firewall-dns-dhcp.md)。**2026-12-20 检查发现当时已刷的 AX6600 有 `ipsec0` TUN 设备，但缺对应的 LuCI 网络接口及 `ipsecserver` 防火墙区域；当前设备已热修复，新构建固件会预置这些配置。下面的旧步骤不能代替逐条验收。
+**此处只执行 [逐条命令文档第 1–3 步](ax6600-ipsec-postflash-commands.md)：**备份当前 AX6600、运行 `ax6600-ipsec-setup`、检查 `ipsec0`/接口/区域，再核对客户端池、PSK 和 XAuth 用户是否成功加载。当前 AX6600 已热修复并验证加载 1 个 XAuth 用户；刷入新版固件后仍须重做检查。不要把红米整份 `/etc/config/luci-app-ipsec-server` 或防火墙直接覆盖过来，也不要在双层路由阶段启用 WAN 入站规则。
 
-1. 备份雅典娜现有的 `/etc/config/luci-app-ipsec-server`，然后迁移红米同名配置文件；在页面核对客户端地址池、用户和预共享密钥是否正确。密钥无需写进文档。
-2. 当前双层路由阶段先保持雅典娜 IPsec **关闭**。等雅典娜直接拨号后再开启，并从手机蜂窝网络测试。
-3. 雅典娜目前的 `swanctl` 脚本负责 LuCI 启停，**尚未完成 VPN 客户端拨入和防火墙验证**。切主路由后按 [性能、防火墙与设备名称指南](ax6600-performance-firewall-and-device-names.md) 收敛 VPN 区域，并从蜂窝网络测试。**不要整份复制红米的 `/etc/config/firewall`。**只按实际需要重建那 1 条普通端口转发。
-4. 若应用后无反应，先看 `logread -e ipsec-server`、`/tmp/ipsec-server-start.log` 和 `swanctl --list-conns`；当前雅典娜没有旧版 `ipsec` 命令，不要反复点击启用按钮。
-
-在雅典娜 SSH 中迁移 UCI 配置并暂时关闭服务：
-
-```sh
-cp -a /etc/config/luci-app-ipsec-server /etc/config/luci-app-ipsec-server.before-migration
-cp -a /tmp/ax6000-import/etc/config/luci-app-ipsec-server /etc/config/luci-app-ipsec-server
-uci set 'luci-app-ipsec-server.@service[0].enabled=0'
-uci commit luci-app-ipsec-server
-```
+**WAN UDP 500/4500 与 VPN→LAN 预置规则此时保持 `enabled=0`。**等第 6 节拨号完成、执行第 7 节时，再按逐条命令文档第 4 步打开并用手机蜂窝网络实测。红米原有的普通 NAS 端口转发是另一件事，只在确认仍需从公网访问 NAS 时单独重建。
 
 ### 5.4 DDNS 与签到脚本
+
+这是**主路由切换完成后的可选任务**。你此前决定先保证固件有 Python 环境，私有脚本以后单独加入；首次切换时跳过本节，不影响 PPPoE、IPsec、OpenClash、DNS 或 DHCP 验收。准备迁移脚本时再执行下面步骤。
 
 1. 从私密备份中取出两个脚本，检查里面是否写死 `192.168.31.1`、红米设备名、路径或旧 WAN 接口。确认后在雅典娜 SSH 中复制：
 
@@ -192,12 +183,14 @@ logread -e pppd | tail -30
 
 | 顺序 | 操作 | 通过标准 |
 | --- | --- | --- |
-| 1 | 雅典娜 OpenClash 关闭，测试国内网站及基本测速 | 普通上网、DNS 正常；两个设备同时测速可观察总吞吐 |
-| 2 | 开启 OpenClash，检查订阅和规则 | 直连与代理网站均正常，路由器本地服务可访问 |
-| 3 | 检查 IPv6 | 实际运行的 IPv6 接口获得委派前缀；若决定向 LAN 分配公网 IPv6，再检查客户端地址及防火墙 |
-| 4 | 开启 IPsec，用手机关闭 Wi-Fi 后连接 | 外网可建立隧道，能按预期访问家里资源 |
-| 5 | 手动测试 DDNS、签到脚本，再启用计划任务 | 域名解析和脚本日志正确，没有两台路由器重复执行 |
-| 6 | 连续观察一段时间 | Wi-Fi、拨号、OpenClash 和 IPsec 没有反复重启 |
+| 1 | **OpenClash 暂停**，确认 PPPoE 已连接；测试普通网站、有线测速与 LAN 管理地址 | WAN 不再是 `192.168.31.x`；`192.168.10.1` 可管理，普通 DNS 有应答。 |
+| 2 | 按[逐条命令文档第 4 步](ax6600-ipsec-postflash-commands.md)启用 IPsec WAN UDP 500/4500 与 VPN→LAN，检查 `fw4` | 三条预置规则由 `enabled=0` 变为 `1`，防火墙检查通过。先不做手机测试。 |
+| 3 | 按[逐条命令文档第 5 步](ax6600-ipsec-postflash-commands.md)迁移 DNS 记录、DHCP 名称/固定 IP，再测试 NAS 和设备名 | AX6600 是唯一 DHCP 服务器；`h` 及 NAS 域名解析到新地址，设备获 `192.168.10.x`。 |
+| 4 | 手机关闭 Wi-Fi，按逐条命令文档第 4 步末尾测试 IPsec | 手机获得 `192.168.100.x`，可访问允许的家中资源；日志没有认证失败。 |
+| 5 | 按[OpenClash 当前配置指南](ax6600-openclash-main-router.md)清理旧网段/红米 DNS，重新启用并测试 | 国内直连与代理站点正常；本地域名、IPsec、Samba 和 Nginx 仍可访问。 |
+| 6 | 检查 IPv6 | 实际运行的 IPv6 接口获得委派前缀；客户端地址与防火墙正确。 |
+| 7 | 按[逐条命令文档第 6 步](ax6600-ipsec-postflash-commands.md)重启验收，连续观察 | PPPoE、DNS、DHCP、OpenClash、IPsec 自动恢复，无反复重启。 |
+| 8 | **以后再做**：迁移 DDNS、签到脚本和计划任务 | 两台路由器不重复执行，域名更新日志正确。 |
 
 雅典娜只有一个 2.5G 网口；它接光猫后，有线 LAN 仍是千兆。单台接千兆 LAN 的电脑不应按 2000M 验收，重点看多设备合计、Wi-Fi 体验和满载时的延迟。若打开 SQM 或其他流量卸载开关，应分别测速比较，不要一次改多个选项。
 

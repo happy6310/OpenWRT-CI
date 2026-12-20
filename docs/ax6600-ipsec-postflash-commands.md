@@ -1,5 +1,7 @@
 # AX6600 刷入新版固件后：逐条执行的 IPsec、DNS、DHCP 命令
 
+**与 [AX6000 → AX6600 主迁移文档](ax6000-to-ax6600-main-router.md)一起使用。**主迁移文档决定何时拔线、拨号和回退；本页提供其中 IPsec、DNS、DHCP 的具体命令。主文档第 5.3 节执行本页第 1–3 步；主文档第 6 节完成拨号后，按第 7 节顺序执行本页第 4–6 步。不要在双层路由阶段提前执行第 4 步。
+
 适用：仓库包含 `Scripts/99_ipsec_network_defaults.sh` 和新版 `Scripts/99_ipsec_swanctl.sh` 的 **AX6600 新构建固件**。在电脑终端连接到雅典娜主网后执行。命令针对当前规划：AX6600 LAN `192.168.10.1/24`，IPsec 客户端池 `192.168.100.10/24`，VPN 网关 `192.168.100.1`。**不要把 AX6000 整份 `/etc/config/network`、`firewall` 或 `dhcp` 覆盖到 AX6600。**
 
 `ipsec0` 由运行中的 strongSwan `charon` 创建，不是刷入镜像后就永久存在的一块物理网卡。固件已预置名为 `ipsec_server` 的 LuCI 接口配置和匹配的防火墙区域；如果 `charon` 尚未启动，`ip -d link show ipsec0` 暂时查不到。新版 `/usr/sbin/ax6600-ipsec-setup` 可以重复执行，补齐缺项而保留已经存在的同名配置。防火墙的 WAN UDP 500/4500 和 VPN→LAN 规则预置为**关闭**，在第 4 步由你切主路由后打开。
