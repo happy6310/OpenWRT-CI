@@ -57,6 +57,8 @@
 
 **网络 → DHCP/DNS** 里，当前 dnsmasq 的本地域是 `lan`，监听 `192.168.10.1:53`。保持这些值。客户端 DHCP DNS 应是路由器地址 `192.168.10.1`；不要手工将 dnsmasq 上游设为它自己。启用 OpenClash 后，在电脑运行 `nslookup 实际设备名.lan 192.168.10.1`，应返回设备真实局域网地址；同时测试 LuCI、Samba 和 Nginx 内网站点。
 
+**切主路由前必须再改一项：**本次 OpenClash 启动日志显示生成的 `proxy-server-nameserver` 列表中仍有 `192.168.31.1`，这是当前红米的 DNS。AX6600 脱离红米后，到 **OpenClash → 配置文件 → 编辑 `home.yaml`** 查找此地址，并追溯订阅转换模板/覆写设置中的来源；删掉或改为切换后仍可达的节点解析 DNS，再手动更新订阅并检查生成配置。只改生成后的临时文件会被下次订阅更新覆盖。另见[DNS 记录与 DHCP 迁移对照](ax6000-to-ax6600-ipsec-firewall-dns-dhcp.md)。
+
 ## 4. 插件设置 → 覆写设置 → 规则设置
 
 当前 **自定义 Clash 规则**为关闭，`home.yaml` 的前面仍有：
