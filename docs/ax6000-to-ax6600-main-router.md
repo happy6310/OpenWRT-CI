@@ -138,7 +138,7 @@ OpenClash 配置文件中可能包含订阅地址和节点，不要把文件内�
 
 ### 5.3 IPsec 与端口转发
 
-**先看 [AX6000/AX6600 IPsec、防火墙、DNS、DHCP 实际对照](ax6000-to-ax6600-ipsec-firewall-dns-dhcp.md)。**2026-12-20 检查发现新固件的 AX6600 有 `ipsec0` TUN 设备，但没有对应的 LuCI 网络接口及 `ipsecserver` 防火墙区域；下面的旧步骤不能代替这些配置。
+**拿到新版 AX6600 固件后，按 [逐条命令操作文档](ax6600-ipsec-postflash-commands.md)执行；两台设备的当前差异见 [实测对照](ax6000-to-ax6600-ipsec-firewall-dns-dhcp.md)。**2026-12-20 检查发现当时已刷的 AX6600 有 `ipsec0` TUN 设备，但缺对应的 LuCI 网络接口及 `ipsecserver` 防火墙区域；当前设备已热修复，新构建固件会预置这些配置。下面的旧步骤不能代替逐条验收。
 
 1. 备份雅典娜现有的 `/etc/config/luci-app-ipsec-server`，然后迁移红米同名配置文件；在页面核对客户端地址池、用户和预共享密钥是否正确。密钥无需写进文档。
 2. 当前双层路由阶段先保持雅典娜 IPsec **关闭**。等雅典娜直接拨号后再开启，并从手机蜂窝网络测试。

@@ -31,7 +31,7 @@ start() {
 		logger -t ipsec-server 'Other swanctl connections loaded; refusing global reload'
 		return 1
 	fi
-	local clientip secret secret64
+	local clientip secret secret64 section username password password64 users count
 	clientip=$(uci -q get "$CONFIG.@service[0].clientip")
 	secret=$(uci -q get "$CONFIG.@service[0].secret")
 	[ -n "$clientip" ] && [ -n "$secret" ] || return 1
@@ -60,8 +60,32 @@ start() {
 	}
 	secrets {
 	 ike-athena { secret = 0s$secret64 }
-	}
 	EOF
+	count=0
+	users="$(uci -q show "$CONFIG" | sed -n "s/^${CONFIG}\.\([^=]*\)=ipsec_users$/\1/p")"
+	for section in $users; do
+		[ "$(uci -q get "$CONFIG.$section.enabled")" = 1 ] || continue
+		username="$(uci -q get "$CONFIG.$section.username")"
+		password="$(uci -q get "$CONFIG.$section.password")"
+		case "$username" in
+			''|*[!a-zA-Z0-9_.@-]*)
+				logger -t ipsec-server 'Invalid XAuth username in UCI'
+				return 1
+				;;
+		esac
+		[ -n "$password" ] || {
+			logger -t ipsec-server 'Enabled XAuth user has no password'
+			return 1
+		}
+		password64="$(printf %s "$password" | openssl base64 -A)" || return 1
+		count=$((count + 1))
+		printf ' xauth-%s {\n  id = %s\n  secret = 0s%s\n }\n' "$count" "$username" "$password64" >> "$CONF"
+	done
+	[ "$count" -gt 0 ] || {
+		logger -t ipsec-server 'No enabled XAuth users configured'
+		return 1
+	}
+	printf '}\n' >> "$CONF"
 	chmod 600 "$CONF"
 	swanctl --load-all --file "$CONF" >/tmp/ipsec-server-start.log 2>&1 || return 1
 	if grep -q 'loading shared secret failed' /tmp/ipsec-server-start.log; then

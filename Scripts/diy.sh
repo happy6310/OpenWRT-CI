@@ -172,6 +172,7 @@ fi
 if [[ $WRT_CONFIG == *"ax6600"* ]]; then
     install -Dm755 "${GITHUB_WORKSPACE}/Scripts/99_nginx_site_ports.sh" "package/base-files/files/etc/uci-defaults/99_nginx_site_ports"
     install -Dm755 "${GITHUB_WORKSPACE}/Scripts/99_ipsec_network_defaults.sh" "package/base-files/files/etc/uci-defaults/99_ipsec_network_defaults"
+    install -Dm755 "${GITHUB_WORKSPACE}/Scripts/99_ipsec_network_defaults.sh" "package/base-files/files/usr/sbin/ax6600-ipsec-setup"
 fi
 
 # 网络接口获取函数修复
